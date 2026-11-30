@@ -77,6 +77,8 @@ describe('Checkout Portal Integration Tests', () => {
       assert.equal(res.text.includes('id="authMobileInput"'), false);
       assert.equal(res.text.includes('id="authStepSignup"'), false);
       assert.equal(res.text.includes('id="authStepOtp"'), false);
+      assert.equal(res.text.includes('WhatsApp OTP'), false);
+      assert.equal(res.text.includes('Sign Out / Change Number'), false);
 
       // INVARIANT: Zero UPI Offer artifacts
       assert.equal(res.text.includes('6 Offers'), false);
