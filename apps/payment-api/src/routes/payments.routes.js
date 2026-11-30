@@ -329,9 +329,9 @@ export function registerPaymentRoutes(server, ctx) {
       }
     }
 
-    // Guest checkout: activate digital payment sessions immediately without customer OTP/login.
+    // Guest checkout: activate standard UPI sessions immediately without customer OTP/login.
     // Counter payments remain ACTIVE without acquiring a UPI receiving-account slot.
-    const shouldActivateNow = !isCounterPayment;
+    const shouldActivateNow = requestedMethod === PaymentMethod.UPI;
     const initialStatus = isCounterPayment ? PaymentStatus.ACTIVE : PaymentStatus.INITIATED;
 
     const sessionMetadata = {
