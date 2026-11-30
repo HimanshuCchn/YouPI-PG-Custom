@@ -101,21 +101,6 @@ export function registerPaymentRoutes(server, ctx) {
     }
     const requestedCurrency = (body.currency || 'INR').toUpperCase();
 
-    const isExplicitTestAutoActivate = body.autoActivate === true || body.autoActivate === 'true';
-    if (isExplicitTestAutoActivate) {
-      const autoActivateAllowed =
-        process.env.NODE_ENV === 'test' ||
-        process.env.ALLOW_TEST_AUTOACTIVATE === 'true' ||
-        isAdminRequest(req);
-      if (!autoActivateAllowed) {
-        HttpServer.json(res, 403, {
-          error: 'autoActivate is restricted to admin or test environments.',
-          code: 'AUTOACTIVATE_FORBIDDEN'
-        });
-        return;
-      }
-    }
-
     // returnUrl is echoed back to the customer's browser as a redirect target after
     // payment, so only absolute http(s) URLs are ever stored. This is the write-side
     // complement to the checkout page's sanitizeRedirectUrl.
@@ -344,12 +329,9 @@ export function registerPaymentRoutes(server, ctx) {
       }
     }
 
-    // Invariant: Do NOT start payment session timer until customer is authenticated/logged in!
-    // Customer sign in or sign up in the checkout portal is mandatory before slot activation or timer start.
-    // Digital UPI payments MUST ALWAYS start in status INITIATED without acquiring a concurrency slot or timer.
-    // Only physical counter payments (CASH_COUNTER, CARD_COUNTER) start as ACTIVE (they do not use UPI slots).
-    // The only exception for UPI auto-activation is explicit developer test suite flag: body.autoActivate === true.
-    const shouldActivateNow = isCounterPayment || isExplicitTestAutoActivate;
+    // Guest checkout: activate standard UPI sessions immediately without customer OTP/login.
+    // Counter payments remain ACTIVE without acquiring a UPI receiving-account slot.
+    const shouldActivateNow = requestedMethod === PaymentMethod.UPI;
     const initialStatus = isCounterPayment ? PaymentStatus.ACTIVE : PaymentStatus.INITIATED;
 
     const sessionMetadata = {
@@ -377,7 +359,7 @@ export function registerPaymentRoutes(server, ctx) {
       metadata: sessionMetadata
     });
 
-    // Enqueue or Activate slot via QueueEngine ONLY when counter payment or explicitly requested by automated test runner
+    // Activate or queue online UPI sessions immediately; counter payments do not acquire a UPI slot.
     let queueResult = { status: initialStatus, queuePosition: 0, expiresAt: null };
     if (!isCounterPayment && receivingAccountId && shouldActivateNow) {
       const activeDurationMs = ctx.timingEngine ? ctx.timingEngine.activeDurationMs : 300000;

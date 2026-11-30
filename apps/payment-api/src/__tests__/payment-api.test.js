@@ -420,8 +420,7 @@ describe('Payment API End-to-End HTTP Integration Tests', () => {
     assert.equal(hookRes.body.action, 'CANCEL_CLICKED');
   });
 
-  test('Payment timer does not start until customer logs in or signs up', async () => {
-    // Ensure slot and all queued sessions on this receiving account are cleanly reset
+  test('Guest UPI checkout activates immediately without customer registration or OTP', async () => {
     testDb.execute(`
       UPDATE payment_sessions
       SET status = 'CANCELLED'
@@ -433,52 +432,26 @@ describe('Payment API End-to-End HTTP Integration Tests', () => {
       WHERE id = ?
     `, ['00000000-0000-0000-0000-000000000002']);
 
-    // 1. Create a payment without pre-authenticated customer
     const createRes = await request('/api/v1/payments', {
       method: 'POST',
-      body: {
-        orderId: 'DEFERRED-TIMER-ORD-1',
-        amount: '500.00'
-      }
+      body: { orderId: 'GUEST-UPI-ORD-1', amount: '500.00' }
     });
 
     assert.equal(createRes.status, 201);
-    assert.equal(createRes.body.status, 'INITIATED');
+    assert.ok([PaymentStatus.ACTIVE, PaymentStatus.QUEUED].includes(createRes.body.status));
     const paymentId = createRes.body.paymentId;
 
-    // 2. Inspect state: timer MUST NOT be running while user is unauthenticated
-    const stateBeforeAuth = await request(`/api/v1/checkout/${paymentId}/state`);
-    assert.equal(stateBeforeAuth.status, 200);
-    assert.equal(stateBeforeAuth.body.status, 'INITIATED');
-    assert.equal(stateBeforeAuth.body.timeRemainingSeconds, 0); // Timer is paused!
-    assert.equal(stateBeforeAuth.body.canClickPaymentDone, false);
-
-    // 3. User registers or signs in
-    const regRes = await request('/api/v1/customer/register', {
-      method: 'POST',
-      body: {
-        phoneNumber: '9444555666',
-        fullName: 'Deferred User',
-        password: 'Password123!'
-      }
-    });
-    const customerId = regRes.body.customerId;
-
-    // 4. User logs in and binds customer to payment session
-    const bindRes = await request(`/api/v1/checkout/${paymentId}/bind-customer`, {
-      method: 'POST',
-      body: { customerId, token: regRes.body.token }
-    });
-
-    assert.equal(bindRes.status, 200);
-    assert.equal(bindRes.body.status, 'ACTIVE');
-    assert.ok(bindRes.body.expiresAt);
-
-    // 5. Inspect state: 5-minute timer is NOW active and counting down!
-    const stateAfterAuth = await request(`/api/v1/checkout/${paymentId}/state`);
-    assert.equal(stateAfterAuth.body.status, 'ACTIVE');
-    assert.ok(stateAfterAuth.body.timeRemainingSeconds > 280); // Full 5 minutes started only now!
-    assert.equal(stateAfterAuth.body.canClickPaymentDone, true);
+    const guestState = await request(`/api/v1/checkout/${paymentId}/state`);
+    assert.equal(guestState.status, 200);
+    assert.equal(guestState.body.status, createRes.body.status);
+    assert.equal(guestState.body.customer, null);
+    if (guestState.body.status === PaymentStatus.ACTIVE) {
+      assert.ok(guestState.body.upiUri.startsWith('upi://pay?'));
+      assert.ok(guestState.body.timeRemainingSeconds > 0);
+      assert.equal(guestState.body.canClickPaymentDone, true);
+    } else {
+      assert.ok(guestState.body.queuePosition > 0);
+    }
   });
 
   test('Queue Sync Invariant: When Session A expires, queued Session B is immediately promoted to ACTIVE with armed timer', async () => {

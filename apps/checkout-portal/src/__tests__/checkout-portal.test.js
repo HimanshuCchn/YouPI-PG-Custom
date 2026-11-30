@@ -71,13 +71,14 @@ describe('Checkout Portal Integration Tests', () => {
       assert.ok(res.text.includes('<!DOCTYPE html>'));
       assert.ok(res.text.includes('name="viewport"'));
       assert.ok(res.text.includes('PAYMENT_ID = "pay_test_uuid_12345"'));
-      assert.ok(res.text.includes('id="preGatewayAuthView"'));
+      // Guest checkout renders payment options directly and contains no OTP form.
+      assert.equal(res.text.includes('id="preGatewayAuthView"'), false);
       assert.ok(res.text.includes('id="paymentGatewayInterface"'));
-      assert.ok(res.text.includes('id="authMobileInput"'));
-      assert.ok(res.text.includes('id="btnAuthContinue"'));
-      assert.ok(res.text.includes('WhatsApp Mobile Number'));
-      assert.ok(res.text.includes('id="authStepSignup"'));
-      assert.ok(res.text.includes('id="authStepOtp"'));
+      assert.equal(res.text.includes('id="authMobileInput"'), false);
+      assert.equal(res.text.includes('id="authStepSignup"'), false);
+      assert.equal(res.text.includes('id="authStepOtp"'), false);
+      assert.equal(res.text.includes('WhatsApp OTP'), false);
+      assert.equal(res.text.includes('Sign Out / Change Number'), false);
 
       // INVARIANT: Zero UPI Offer artifacts
       assert.equal(res.text.includes('6 Offers'), false);
