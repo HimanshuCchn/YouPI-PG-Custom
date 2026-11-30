@@ -101,21 +101,6 @@ export function registerPaymentRoutes(server, ctx) {
     }
     const requestedCurrency = (body.currency || 'INR').toUpperCase();
 
-    const isExplicitTestAutoActivate = body.autoActivate === true || body.autoActivate === 'true';
-    if (isExplicitTestAutoActivate) {
-      const autoActivateAllowed =
-        process.env.NODE_ENV === 'test' ||
-        process.env.ALLOW_TEST_AUTOACTIVATE === 'true' ||
-        isAdminRequest(req);
-      if (!autoActivateAllowed) {
-        HttpServer.json(res, 403, {
-          error: 'autoActivate is restricted to admin or test environments.',
-          code: 'AUTOACTIVATE_FORBIDDEN'
-        });
-        return;
-      }
-    }
-
     // returnUrl is echoed back to the customer's browser as a redirect target after
     // payment, so only absolute http(s) URLs are ever stored. This is the write-side
     // complement to the checkout page's sanitizeRedirectUrl.
@@ -374,7 +359,7 @@ export function registerPaymentRoutes(server, ctx) {
       metadata: sessionMetadata
     });
 
-    // Enqueue or Activate slot via QueueEngine ONLY when counter payment or explicitly requested by automated test runner
+    // Activate or queue online UPI sessions immediately; counter payments do not acquire a UPI slot.
     let queueResult = { status: initialStatus, queuePosition: 0, expiresAt: null };
     if (!isCounterPayment && receivingAccountId && shouldActivateNow) {
       const activeDurationMs = ctx.timingEngine ? ctx.timingEngine.activeDurationMs : 300000;
